@@ -2,6 +2,10 @@ export function won(value: number): string {
   return `${Math.round(value).toLocaleString("ko-KR")}원`;
 }
 
+export function unitWon(value: number): string {
+  return `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
+}
+
 export function signedWon(value: number): string {
   if (value === 0) return "0원";
   return `${value < 0 ? "−" : ""}${Math.abs(Math.round(value)).toLocaleString("ko-KR")}원`;

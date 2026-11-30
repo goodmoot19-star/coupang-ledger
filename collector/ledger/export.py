@@ -28,23 +28,23 @@ def _months_back(today: date, count: int) -> list[str]:
 
 def product_breakdown(store: Store, month: str) -> list[dict]:
     rows = store.conn.execute(
-        "SELECT vendor_item_id, MAX(product_name) AS name, recognition_date, "
-        "SUM(quantity) AS qty, SUM(settlement_amount) AS settle "
+        "SELECT sale_key, vendor_item_id, product_name, recognition_date, quantity, settlement_amount "
         "FROM sales WHERE recognition_date LIKE ? AND vendor_item_id <> 'DELIVERY' "
-        "GROUP BY vendor_item_id, recognition_date", (f"{month}%",)).fetchall()
+        "ORDER BY vendor_item_id, recognition_date, sale_key", (f"{month}%",)).fetchall()
     products: dict[str, dict] = {}
     for row in rows:
         p = products.setdefault(row["vendor_item_id"], {
-            "vendorItemId": row["vendor_item_id"], "name": row["name"], "quantity": 0,
+            "vendorItemId": row["vendor_item_id"], "name": row["product_name"], "quantity": 0,
             "settlement": 0, "cost": 0, "profit": 0, "missingCost": False, "unitCost": None})
-        p["quantity"] += int(row["qty"])
-        p["settlement"] += int(row["settle"])
-        unit = store.cost_on(row["vendor_item_id"], row["recognition_date"])
-        if unit is None:
+        p["name"] = max(p["name"], row["product_name"])
+        p["quantity"] += int(row["quantity"])
+        p["settlement"] += int(row["settlement_amount"])
+        cost = store.sale_cost(row)
+        if cost is None:
             p["missingCost"] = True
         else:
-            p["unitCost"] = unit
-            p["cost"] += unit * int(row["qty"])
+            p["cost"] += cost[0]
+            p["unitCost"] = cost[1]
     result = []
     for p in products.values():
         p["profit"] = None if p["missingCost"] else p["settlement"] - p["cost"]

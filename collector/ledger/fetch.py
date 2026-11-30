@@ -72,6 +72,7 @@ def months_between(day_from: date, day_to: date) -> list[str]:
 
 
 def iter_settlements(client, day_from: date, day_to: date) -> Iterator[dict]:
-    # 지급은 인식일보다 2~3주 늦으므로 한 달 앞까지 넉넉히 본다.
-    for month in months_between(day_from, day_to + timedelta(days=31)):
-        yield from _check(client.list_settlement_histories(month))
+    # Search by revenue recognition month, even for payments scheduled later.
+    for month in months_between(day_from, day_to):
+        response = client.list_settlement_histories(month)
+        yield from response if isinstance(response, list) else _check(response)

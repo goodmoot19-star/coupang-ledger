@@ -111,7 +111,7 @@ def _main(args, config) -> int:
             return 0
 
         if args.command == "export-raw":
-            tables = ("orders", "claims", "sales", "payouts", "product_costs", "expenses", "sync_runs")
+            tables = ("orders", "claims", "sales", "payouts", "product_costs", "inventory_sale_costs", "expenses", "sync_runs")
             raw = {t: [dict(r) for r in store.conn.execute(f"SELECT * FROM {t}")] for t in tables}
             Path(args.out).write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
             print(f"원본 표 저장: {args.out}")

@@ -614,6 +614,11 @@ main {
   background: var(--paper);
 }
 
+@media (max-width: 440px) {
+  .bottom-nav { gap: 2px; padding-inline: 5px; }
+  .bottom-nav .tab { font-size: 12px; padding-inline: 2px; }
+}
+
 @media (min-width: 900px) {
   .app {
     max-width: 560px;
@@ -730,6 +735,42 @@ button:disabled {
   color: var(--blue);
   text-decoration: none;
   border-bottom: 1px solid currentColor;
+}
+
+/* 매입·재고 */
+.app:has(.stock-header) { max-width: 820px; }
+.app:has(.stock-header) main > * { min-width: 0; }
+.stock-picker { display: flex; gap: 8px; align-items: stretch; }
+.stock-picker label { flex: 1; min-width: 0; }
+.stock-form { display: grid; gap: 12px; margin-top: 12px; }
+.stock-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.stock-field { display: grid; min-width: 0; gap: 4px; color: var(--ink-soft); font-size: 13px; align-content: start; }
+.stock-field input, .stock-field select { min-width: 0; }
+.stock-submit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.stock-submit button, .stock-picker button {
+  background: var(--ink); border: 0; border-radius: 10px; color: white; padding: 8px 16px;
+  font-weight: 650; min-height: 44px; white-space: nowrap;
+}
+.stock-lines { min-inline-size: 0; border: 1px solid var(--rule); border-radius: 10px; }
+.stock-lines legend { font-weight: 650; }
+.stock-line + .stock-line { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.stock-details summary { cursor: pointer; font-weight: 700; min-height: 24px; }
+.stock-details[open] summary { margin-bottom: 10px; }
+.stock-metrics { margin: 12px 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stock-table-wrap { overflow-x: auto; max-width: 100%; margin-top: 10px; }
+.stock-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stock-table :is(th, td) { padding: 7px 8px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+.stock-table :is(th, td):first-child { text-align: left; }
+.stock-table thead th { color: var(--ink-soft); }
+.stock-table tbody tr:last-child > * { border-bottom: 0; }
+.stock-purchase { margin-top: 10px; }
+.stock-purchase h3 { margin: 0; font-size: 16px; }
+.stock-header + .panel .stock-field:has(+ .panel-note) { max-width: 400px; }
+#comparison-title ~ .panel-note { margin: 10px 0; }
+main:has(.stock-header) > div > :is(.panel, details) + :is(.panel, details) { margin-top: 12px; }
+@media (max-width: 440px) {
+  .stock-grid { grid-template-columns: minmax(0, 1fr); }
+  .stock-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* 상품 원가 입력 */

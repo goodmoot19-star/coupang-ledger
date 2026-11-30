@@ -5,10 +5,13 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+import urllib.parse
 from datetime import date, datetime
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from ledger.alerts import MemoryNotifier
+from ledger import fetch
 from ledger.config import Config
 from ledger.coupang_client import AuthError, CoupangClient, PermanentError
 from ledger.mock_coupang import MockCoupangClient
@@ -44,6 +47,30 @@ class WrongPathSettlements(MockCoupangClient):
 class AuthFailsLater(MockCoupangClient):
     def list_return_requests(self, *args, **kwargs):
         raise AuthError("HTTP 401")
+
+
+class SettlementRequestsTest(unittest.TestCase):
+    @patch("ledger.coupang_client.urllib.request.urlopen")
+    def test_revenue_sends_empty_token_and_preserves_next_token(self, urlopen):
+        urlopen.return_value.__enter__.return_value.read.return_value = b'{"code": 200}'
+        client = CoupangClient("A001", "ak", "sk")
+        client.list_revenue_history(TODAY, TODAY)
+        client.list_revenue_history(TODAY, TODAY, "next=+")
+
+        for call, token in zip(urlopen.call_args_list, ("", "next=+"), strict=True):
+            query = urllib.parse.urlsplit(call.args[0].full_url).query
+            self.assertEqual(urllib.parse.parse_qs(query, keep_blank_values=True)["token"], [token])
+
+    def test_settlement_reads_lists_and_stops_at_last_recognition_month(self):
+        client = MagicMock()
+        oct_record = {"settlementDate": "2026-11-15"}
+        nov_record = {"settlementDate": "2026-12-15"}
+        client.list_settlement_histories.side_effect = [[oct_record], {"code": 200, "data": [nov_record]}]
+
+        self.assertEqual(list(fetch.iter_settlements(client, date(2026, 10, 20), TODAY)),
+                         [oct_record, nov_record])
+        self.assertEqual([call.args[0] for call in client.list_settlement_histories.call_args_list],
+                         ["2026-10", "2026-11"])
 
 
 class SectionTest(unittest.TestCase):

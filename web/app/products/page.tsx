@@ -1,3 +1,4 @@
+import Link from "next/link";
 import NoData from "@/components/NoData";
 import PageHeader from "@/components/PageHeader";
 import CostForm from "@/components/CostForm";
@@ -19,6 +20,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   return (
     <main>
       <PageHeader snapshot={snapshot} title="상품별 이익" month={month} basePath="/products" />
+      {supabaseEnabled() && <p className="lead"><Link className="inline-link" href="/purchases">매입 차수별 원가와 환율별 마진 비교</Link></p>}
       <p className="lead">
         {monthLabel(month)}에 매출이 확정된 상품 {products.length}개
         {missing.length > 0 && `, 그중 ${missing.length}개는 원가가 없어 이익을 계산하지 못했어요`}.
@@ -81,8 +83,8 @@ export default async function ProductsPage({ searchParams }: Props) {
         </ul>
       )}
       <p className="footnote">
-        원가는 매출이 확정된 날의 원가로 계산해요. 매입가가 바뀌면 &lsquo;이날부터&rsquo;로 저장하세요. 지난 이익은 그대로
-        남아요. 배송비 정산액은 상품별 표에 넣지 않고 이번 달 합계에만 넣었어요.
+        재고에서 출고를 기록한 판매는 실제 출고한 매입 원가를 써요. 그 외에는 매출 확정일의 입력 원가를 써요.
+        배송비 정산액은 이번 달 합계에 포함돼요.
       </p>
     </main>
   );

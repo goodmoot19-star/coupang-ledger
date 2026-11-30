@@ -1,5 +1,6 @@
 -- 쿠팡 장부 Supabase(Postgres) 구조
 -- Supabase 대시보드 > SQL Editor 에 붙여넣고 실행한다.
+-- 매입·재고 화면도 쓰려면 이 파일 다음에 inventory.sql을 실행한다.
 -- collector/ledger/schema_sqlite.sql 과 표·칸 이름이 같다.
 -- 구매자 이름·주소·전화번호·우편번호 칸은 의도적으로 없다.
 
@@ -87,6 +88,34 @@ create table if not exists expenses (
     memo             text,
     created_at       timestamptz not null default now()
 );
+
+create table if not exists public.namhae_orders (
+    order_no                 text primary key,
+    order_status             text not null,
+    shipping_amount          bigint,
+    shipping_payment_status  text,
+    updated_at               timestamptz not null
+);
+
+create table if not exists public.namhae_order_items (
+    order_no         text not null references public.namhae_orders(order_no),
+    pro_no           text not null,
+    product_code     text not null,
+    product_name     text not null,
+    product_status   text not null,
+    shop_order_no    text not null,
+    updated_at       timestamptz not null,
+    primary key (order_no, pro_no)
+);
+
+alter table public.namhae_orders enable row level security;
+alter table public.namhae_order_items enable row level security;
+grant select, insert, update on public.namhae_orders, public.namhae_order_items to service_role;
+grant select on public.namhae_orders, public.namhae_order_items to authenticated;
+drop policy if exists "signed-in read" on public.namhae_orders;
+drop policy if exists "signed-in read" on public.namhae_order_items;
+create policy "signed-in read" on public.namhae_orders for select to authenticated using (true);
+create policy "signed-in read" on public.namhae_order_items for select to authenticated using (true);
 
 create table if not exists sync_runs (
     run_id           text primary key,

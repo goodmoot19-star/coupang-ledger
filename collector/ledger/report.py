@@ -66,11 +66,11 @@ def build_summary(store: Store, month: str, today: date) -> Summary:
         if sale["vendor_item_id"] == "DELIVERY":
             s.profit += int(sale["settlement_amount"])
             continue
-        cost = store.cost_on(sale["vendor_item_id"], sale["recognition_date"])
+        cost = store.sale_cost(sale)
         if cost is None:
             s.missing_cost[sale["vendor_item_id"]] = sale["product_name"]
             continue
-        s.profit += int(sale["settlement_amount"]) - cost * int(sale["quantity"])
+        s.profit += int(sale["settlement_amount"]) - cost[0]
 
     row = conn.execute("SELECT COALESCE(SUM(amount),0) AS amt FROM expenses WHERE expense_date LIKE ?",
                        (like,)).fetchone()

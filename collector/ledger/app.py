@@ -19,16 +19,18 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from contextlib import closing
 from datetime import date, datetime
 from tkinter import messagebox, ttk
 
 from . import paths
 from .alerts import Notifier
-from .config import load_config
+from .config import Config, load_config, split_order_numbers
 from .coupang_client import CoupangError
 from .envfile import ensure_env, update_env
 from .icons import COLORS, make_icon
-from .jobs import run_collection, supabase
+from .jobs import collect_namhae, run_collection, supabase
+from .namhae_client import NamhaeClient, NamhaeError, NamhaeOrder, validate_order_number
 from .runlock import AlreadyRunning, RunLock, redirect_output_to_log
 from .runner import KEY_LIFETIME_DAYS, current_public_ip
 from .status import Status, evaluate, next_run_at
@@ -375,6 +377,7 @@ class SettingsWindow:
         notebook.pack(fill="both", expand=True, padx=12, pady=12)
         self.vars: dict[str, tk.Variable] = {}
         notebook.add(self._coupang_tab(notebook), text="쿠팡 연결")
+        notebook.add(self._namhae_tab(notebook), text="남해운송")
         notebook.add(self._general_tab(notebook), text="일반")
         notebook.add(self._advanced_tab(notebook), text="서버 연결")
         self.refresh_ip()
@@ -543,7 +546,103 @@ class SettingsWindow:
 
         self.app.run_in_background(work, done)
 
-    # 2) 일반
+    # 2) 남해운송
+    def _namhae_tab(self, notebook) -> tk.Frame:
+        config = self.app.config
+        frame = self._frame(notebook)
+        self._heading(frame, "남해운송 연결")
+        self._note(frame, "남해운송 마이페이지의 [남해운송 API연동]에서 키를 복사하세요.")
+        self._entry(frame, "로그인 아이디", "NAMHAE_MEMBER_ID", config.namhae_member_id)
+        self._entry(frame, "API 키", "NAMHAE_API_KEY", config.namhae_api_key, secret=True)
+
+        self._heading(frame, "가져올 주문번호")
+        self._note(frame, "남해운송 주문번호를 한 줄에 하나씩 입력하세요. 쉼표로 구분해 붙여넣어도 돼요.")
+        self.namhae_numbers = tk.Text(frame, height=4, width=40, font=(FONT, 10))
+        self.namhae_numbers.pack(fill="x", pady=(0, 6))
+        self.namhae_numbers.insert("1.0", "\n".join(config.namhae_order_numbers))
+        self._note(frame, "조회 테스트는 첫 주문만 확인해요. 실제 쿠팡 모드에서는 등록한 주문도 정해진 간격에 가져와요.")
+
+        row = tk.Frame(frame, bg=CARD)
+        row.pack(fill="x", pady=(6, 3))
+        self.namhae_buttons = []
+        for label, command in (("설정 저장", self.save_namhae),
+                               ("첫 주문 조회 테스트", self.test_namhae),
+                               ("등록 주문 가져오기", self.sync_namhae)):
+            button = ttk.Button(row, text=label, command=command)
+            button.pack(side="left", padx=(0, 6))
+            self.namhae_buttons.append(button)
+        with closing(Store(config.db_path)) as store:
+            last_result = store.get_state("last_namhae_result")
+        self.namhae_feedback = self._note(frame, last_result or "")
+        return frame
+
+    def save_namhae(self) -> Config | None:
+        numbers = split_order_numbers(self.namhae_numbers.get("1.0", "end"))
+        values = {k: str(self.vars[k].get()) for k in ("NAMHAE_MEMBER_ID", "NAMHAE_API_KEY")}
+        try:
+            values["NAMHAE_ORDER_NUMBERS"] = ",".join(validate_order_number(n) for n in numbers)
+            update_env(paths.env_path(), values)
+        except NamhaeError as exc:
+            self.namhae_feedback.config(text=str(exc), fg=COLORS["red"])
+            return None
+        except OSError:
+            self.namhae_feedback.config(text="남해운송 설정을 저장하지 못했어요.", fg=COLORS["red"])
+            return None
+        self.app.reload_config()
+        self.namhae_feedback.config(text="남해운송 설정을 저장했어요.", fg=COLORS["green"])
+        return self.app.config
+
+    def test_namhae(self) -> None:
+        numbers = split_order_numbers(self.namhae_numbers.get("1.0", "end"))
+        if not numbers:
+            self._namhae_done((False, "조회할 남해운송 주문번호를 입력해 주세요."))
+            return
+        member_id = str(self.vars["NAMHAE_MEMBER_ID"].get()).strip()
+        api_key = str(self.vars["NAMHAE_API_KEY"].get()).strip()
+
+        def work():
+            return NamhaeClient(member_id, api_key).fetch_order(numbers[0])
+
+        self._run_namhae(work, "첫 주문을 조회하는 중…")
+
+    def sync_namhae(self) -> None:
+        config = self.save_namhae()
+        if config is None:
+            return
+
+        def work():
+            with RunLock(self.app.home / "ledger.lock"):
+                with closing(Store(config.db_path)) as store:
+                    return collect_namhae(config, store)
+
+        self._run_namhae(work, "등록한 주문을 가져오는 중…")
+
+    def _run_namhae(self, work, message: str) -> None:
+        for button in self.namhae_buttons:
+            button.state(["disabled"])
+        self.namhae_feedback.config(text=message, fg=SOFT)
+        self.app.run_in_background(work, self._namhae_done)
+
+    def _namhae_done(self, result) -> None:
+        if not self.win.winfo_exists():
+            return
+        for button in self.namhae_buttons:
+            button.state(["!disabled"])
+        if isinstance(result, NamhaeOrder):
+            text = f"첫 주문 조회 성공 · 상품 {len(result.items)}개"
+            if result.order_status:
+                text += f" · {result.order_status}"
+            text += f" · 배송비 {result.shipping_amount:,}원" if result.shipping_amount is not None else " · 배송비 미확정"
+            ok = True
+        elif isinstance(result, tuple):
+            ok, text = result
+        elif isinstance(result, (NamhaeError, AlreadyRunning)):
+            ok, text = False, str(result)
+        else:
+            ok, text = False, "남해운송 주문을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+        self.namhae_feedback.config(text=text, fg=COLORS["green"] if ok else COLORS["red"])
+
+    # 3) 일반
     def _general_tab(self, notebook) -> tk.Frame:
         c = self.app.config
         f = self._frame(notebook)
@@ -580,7 +679,7 @@ class SettingsWindow:
         self.general_label.config(text="바탕화면에 '쿠팡 장부 수집기'를 만들었어요." if ok else
                                   "바로가기를 만들지 못했어요.", fg=COLORS["green"] if ok else COLORS["red"])
 
-    # 3) 고급
+    # 4) 서버 연결
     def _advanced_tab(self, notebook) -> tk.Frame:
         c = self.app.config
         f = self._frame(notebook)

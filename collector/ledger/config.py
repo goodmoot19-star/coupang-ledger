@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -19,6 +20,10 @@ def load_env_file(path: Path) -> dict[str, str]:
         key, _, value = line.partition("=")
         values[key.strip()] = value.strip().strip('"').strip("'")
     return values
+
+
+def split_order_numbers(value: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(number for number in re.split(r"[,\s]+", value) if number))
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,9 @@ class Config:
     discord_webhook: str = ""
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    namhae_member_id: str = ""
+    namhae_api_key: str = ""
+    namhae_order_numbers: tuple[str, ...] = ()
 
     @property
     def supabase_configured(self) -> bool:
@@ -49,6 +57,10 @@ class Config:
     @property
     def has_coupang_keys(self) -> bool:
         return bool(self.vendor_id and self.access_key and self.secret_key)
+
+    @property
+    def has_namhae_keys(self) -> bool:
+        return bool(self.namhae_member_id and self.namhae_api_key)
 
 
 def load_config(env_path: str | Path = ".env") -> Config:
@@ -77,4 +89,7 @@ def load_config(env_path: str | Path = ".env") -> Config:
         discord_webhook=get("ALERT_DISCORD_WEBHOOK"),
         telegram_bot_token=get("ALERT_TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=get("ALERT_TELEGRAM_CHAT_ID"),
+        namhae_member_id=get("NAMHAE_MEMBER_ID").strip(),
+        namhae_api_key=get("NAMHAE_API_KEY").strip(),
+        namhae_order_numbers=split_order_numbers(get("NAMHAE_ORDER_NUMBERS")),
     )

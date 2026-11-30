@@ -79,6 +79,12 @@ CREATE TABLE IF NOT EXISTS product_costs (
     UNIQUE (vendor_item_id, effective_from)
 );
 
+CREATE TABLE IF NOT EXISTS inventory_sale_costs (
+    sale_key      TEXT PRIMARY KEY,
+    quantity      INTEGER NOT NULL,
+    cost_amount   INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS expenses (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     expense_date     TEXT NOT NULL,
@@ -86,6 +92,26 @@ CREATE TABLE IF NOT EXISTS expenses (
     amount           INTEGER NOT NULL,
     memo             TEXT,
     created_at       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS namhae_orders (
+    order_no                 TEXT PRIMARY KEY,
+    order_status             TEXT NOT NULL,
+    shipping_amount          INTEGER,
+    shipping_payment_status  TEXT,
+    updated_at               TEXT NOT NULL,
+    pending_upload           INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS namhae_order_items (
+    order_no         TEXT NOT NULL REFERENCES namhae_orders(order_no),
+    pro_no           TEXT NOT NULL,
+    product_code     TEXT NOT NULL,
+    product_name     TEXT NOT NULL,
+    product_status   TEXT NOT NULL,
+    shop_order_no    TEXT NOT NULL,
+    updated_at       TEXT NOT NULL,
+    PRIMARY KEY (order_no, pro_no)
 );
 
 -- 수집 실행 이력. 시작만 있고 끝이 없는 줄 = 중간에 멈춘 실행.

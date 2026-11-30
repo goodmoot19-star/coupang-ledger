@@ -8,7 +8,9 @@ from datetime import date
 
 from ledger.alerts import MemoryNotifier
 from ledger.config import Config
+from ledger.export import product_breakdown
 from ledger.mock_coupang import MockCoupangClient
+from ledger.report import build_summary
 from ledger.runner import run_sync
 from ledger.store import Store
 from ledger.supabase_sync import SupabaseSync
@@ -50,6 +52,30 @@ def cfg() -> Config:
 
 
 class SupabaseSyncTest(unittest.TestCase):
+    def test_stock_costs_override_manual_cost_per_sale_and_refund(self):
+        store, rest = fresh_store(), FakeRest()
+        self.addCleanup(store.close)
+        base = {
+            "order_id": "A", "vendor_item_id": "88", "product_name": "상품",
+            "recognition_date": "2026-11-20", "sale_amount": 0, "service_fee": 0,
+            "seller_discount": 0, "source": "api", "updated_at": "2026-11-21",
+        }
+        with store.conn:
+            store.upsert("sales", [
+                {**base, "sale_key": "sale", "sale_type": "SALE", "quantity": 3, "settlement_amount": 10000},
+                {**base, "sale_key": "refund", "sale_type": "REFUND", "quantity": -1, "settlement_amount": -3000},
+                {**base, "sale_key": "legacy", "sale_type": "SALE", "quantity": 2, "settlement_amount": 6000},
+            ])
+        store.set_cost("88", 2000, "2026-11-01", "2026-11-21")
+        rest.tables["inventory_sale_costs"] = {
+            ("sale",): {"sale_key": "sale", "quantity": 3, "cost_amount": 6500},
+            ("refund",): {"sale_key": "refund", "quantity": -1, "cost_amount": -2167},
+            ("legacy",): {"sale_key": "legacy", "quantity": 1, "cost_amount": 900},
+        }
+        self.assertEqual(SupabaseSync(rest).pull_inventory_sale_costs(store), 3)
+        self.assertEqual(build_summary(store, "2026-11", TODAY).profit, 4667)
+        self.assertEqual(product_breakdown(store, "2026-11")[0]["cost"], 8333)
+
     def test_first_push_sends_everything_then_only_changed_rows(self):
         store, rest = fresh_store(), FakeRest()
         sync = SupabaseSync(rest)

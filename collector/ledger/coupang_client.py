@@ -2,7 +2,7 @@
 
 - 요청마다 HMAC-SHA256 서명을 붙인다.
 - 오류는 종류별로 다르게 다룬다(일시 오류는 재시도, 잘못된 요청은 즉시 중단, 인증 실패는 키 문제로 알림).
-- 발주서 외 경로·필드는 첫 실제 연결 전까지 미검증이다. 막지는 않고, 응답이 예상과 다르면
+- 응답이 예상과 다르면
   수집기가 그 부분만 건너뛰고 진단 파일을 남긴다(runner.py).
 """
 
@@ -23,12 +23,11 @@ from typing import Callable
 
 BASE_URL = "https://api-gateway.coupang.com"
 
-# 발주서 경로는 공개 자료로 확인했고, 나머지는 첫 실제 연결 때 확인한다.
 PATHS = {
     "ordersheets": "/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/ordersheets",          # 공개 자료로 확인
     "return_requests": "/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/returnRequests",  # 미검증
-    "revenue_history": "/v2/providers/openapi/apis/api/v1/revenue-history",                     # 미검증
-    "settlement_histories": "/v2/providers/marketplace_openapi/apis/api/v1/settlement-histories",  # 미검증
+    "revenue_history": "/v2/providers/openapi/apis/api/v1/revenue-history",
+    "settlement_histories": "/v2/providers/marketplace_openapi/apis/api/v1/settlement-histories",
 }
 
 
@@ -170,8 +169,8 @@ class CoupangClient:
         self.secret_key = secret_key
         self.timeout = timeout
 
-    def _get(self, path: str, params: dict) -> dict:
-        clean = {k: v for k, v in params.items() if v not in (None, "")}
+    def _get(self, path: str, params: dict, *, keep_empty: tuple[str, ...] = ()) -> dict:
+        clean = {k: v for k, v in params.items() if v is not None and (v != "" or k in keep_empty)}
         query = urllib.parse.urlencode(clean)
 
         def once() -> dict:
@@ -223,11 +222,12 @@ class CoupangClient:
             "vendorId": self.vendor_id,
             "recognitionDateFrom": day_from.isoformat(),
             "recognitionDateTo": day_to.isoformat(),
-            "token": token,
+            # The first request must send the literal query parameter token=.
+            "token": token or "",
             "maxPerPage": 50,
-        })
+        }, keep_empty=("token",))
 
-    def list_settlement_histories(self, year_month: str) -> dict:
+    def list_settlement_histories(self, year_month: str) -> list[dict] | dict:
         return self._get(PATHS["settlement_histories"], {
             "revenueRecognitionYearMonth": year_month,
         })

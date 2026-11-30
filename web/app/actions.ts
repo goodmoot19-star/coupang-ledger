@@ -2,20 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createClient, supabaseEnabled } from "@/lib/supabase/server";
+import { createClient, signedInClient, supabaseEnabled } from "@/lib/supabase/server";
 
 export type FormState = { ok: boolean; message: string } | null;
-
-/** proxy.ts 만으로는 서버 액션이 보호되지 않으므로 액션마다 로그인을 다시 확인한다. */
-async function signedInClient() {
-  if (!supabaseEnabled()) throw new Error("Supabase가 연결되지 않아 저장할 수 없어요.");
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  return supabase;
-}
 
 function wholeWon(value: FormDataEntryValue | null): number | null {
   const text = String(value ?? "").replace(/[,\s원]/g, "");
