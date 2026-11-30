@@ -1,6 +1,6 @@
 """장부 수집기 테스트. 표준 라이브러리만 쓴다.
 
-실행(collector 폴더에서): python -m unittest discover -s tests -v
+실행(collector 폴더에서): python -m pytest -q tests
 """
 
 from __future__ import annotations

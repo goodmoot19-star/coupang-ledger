@@ -170,7 +170,8 @@ class CoupangClient:
         self.timeout = timeout
 
     def _get(self, path: str, params: dict, *, keep_empty: tuple[str, ...] = ()) -> dict:
-        clean = {k: v for k, v in params.items() if v is not None and (v != "" or k in keep_empty)}
+        clean = {k: v for k, v in params.items()
+                 if v is not None and (v != "" or k in keep_empty)}
         query = urllib.parse.urlencode(clean)
 
         def once() -> dict:
@@ -207,22 +208,23 @@ class CoupangClient:
         })
 
     def list_return_requests(self, day_from: date, day_to: date,
-                             next_token: str | None = None) -> dict:
+                             next_token: str | None = None, *, cancel_type: str = "RETURN") -> dict:
         path = PATHS["return_requests"].format(vendor_id=self.vendor_id)
         return self._get(path, {
             "searchType": "timeFrame",
+            "cancelType": cancel_type,
             "createdAtFrom": f"{day_from.isoformat()}T00:00",
             "createdAtTo": f"{day_to.isoformat()}T23:59",
             "nextToken": next_token,
         })
 
     def list_revenue_history(self, day_from: date, day_to: date,
-                             token: str | None = None) -> dict:
+                             token: str | None = "") -> dict:
         return self._get(PATHS["revenue_history"], {
             "vendorId": self.vendor_id,
             "recognitionDateFrom": day_from.isoformat(),
             "recognitionDateTo": day_to.isoformat(),
-            # The first request must send the literal query parameter token=.
+            # 쿠팡 매출 API는 첫 페이지에도 빈 token 이 있어야 한다.
             "token": token or "",
             "maxPerPage": 50,
         }, keep_empty=("token",))

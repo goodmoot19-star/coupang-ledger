@@ -23,7 +23,7 @@
 ## 바꾼 뒤 확인
 
 ```bash
-cd collector && python -m unittest discover -s tests
+cd collector && python -m pip install pytest && python -m pytest -q tests
 cd web && npm ci && npm run typecheck && npm test
 ```
 

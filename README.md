@@ -61,7 +61,8 @@ python -m ledger demo-costs        # 가짜 원가 입력 (2개 상품은 일부
 python -m ledger report            # 이번 달 요약
 python -m ledger report --month 2026-10
 python -m ledger runs              # 수집 이력
-python -m unittest discover -s tests -v
+python -m pip install pytest      # 처음 한 번
+python -m pytest -q tests
 ```
 
 ## 장부 화면 (web)

@@ -186,7 +186,7 @@ class MockCoupangClient:
         return {"code": 200, "message": "OK", "data": data, "nextToken": token}
 
     def list_return_requests(self, day_from: date, day_to: date,
-                             next_token: str | None = None) -> dict:
+                             next_token: str | None = None, *, cancel_type: str = "RETURN") -> dict:
         rows = []
         for order in self._orders:
             if order.claim_on is None or order.claim_on > self.anchor:
@@ -194,6 +194,8 @@ class MockCoupangClient:
             if not (day_from <= order.claim_on <= day_to):
                 continue
             is_cancel = order.outcome == "cancel"
+            if is_cancel != (cancel_type == "CANCEL"):
+                continue   # 실제 API처럼 즉시취소는 cancelType=CANCEL 로만 나온다
             done = order.claim_done_on is not None and order.claim_done_on <= self.anchor
             if is_cancel:
                 status = "CANCEL_COMPLETED"
@@ -293,6 +295,10 @@ class MockCoupangClient:
         return {"code": 200, "message": "OK", "hasNext": bool(nxt), "nextToken": nxt, "data": data}
 
     def list_settlement_histories(self, year_month: str) -> dict:
+        if year_month > f"{self.anchor:%Y-%m}":
+            # 실제 API는 이번 달 이후 매출인식월을 400 으로 거절한다.
+            from .coupang_client import PermanentError
+            raise PermanentError(f"400 요청 오류: 조회할 수 없는 매출인식월 {year_month}")
         weeks: dict[date, dict] = {}
         for row in self._sale_rows():
             recognized = date.fromisoformat(row["recognitionDate"])

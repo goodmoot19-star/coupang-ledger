@@ -51,7 +51,15 @@ def claim_rows(receipt: dict, source: str, updated_at: str) -> list[dict]:
     return rows
 
 
+def _signed(value, refund: bool) -> int:
+    """환불은 항상 빼는 값이 되게 한다. 쿠팡 예시에는 REFUND 금액이 양수로 나오기도 하고,
+    음수로 오는 경우도 있으므로 부호를 하나로 맞춘다."""
+    number = int(value or 0)
+    return -abs(number) if refund else number
+
+
 def sale_rows(record: dict, source: str, updated_at: str) -> list[dict]:
+    refund = str(record.get("saleType", "SALE")).upper() == "REFUND"
     base = {
         "order_id": str(record["orderId"]),
         "sale_type": record.get("saleType", "SALE"),
@@ -69,12 +77,13 @@ def sale_rows(record: dict, source: str, updated_at: str) -> list[dict]:
             "sale_key": f"{base['order_id']}:{base['sale_type']}:{vendor_item_id}:{base['recognition_date']}",
             "vendor_item_id": vendor_item_id,
             "product_name": item.get("vendorItemName", ""),
-            "quantity": int(item.get("quantity", 0)),
-            "sale_amount": int(item.get("saleAmount", 0)),
-            "seller_discount": int(item.get("sellerDiscountCoupon", 0) or 0)
-                               + int(item.get("downloadableCoupon", 0) or 0),
-            "service_fee": int(item.get("serviceFee", 0)) + int(item.get("serviceFeeVat", 0)),
-            "settlement_amount": int(item.get("settlementAmount", 0)),
+            "quantity": _signed(item.get("quantity", 0), refund),
+            "sale_amount": _signed(item.get("saleAmount", 0), refund),
+            "seller_discount": _signed(int(item.get("sellerDiscountCoupon", 0) or 0)
+                                       + int(item.get("downloadableCoupon", 0) or 0), refund),
+            "service_fee": _signed(int(item.get("serviceFee", 0) or 0)
+                                   + int(item.get("serviceFeeVat", 0) or 0), refund),
+            "settlement_amount": _signed(item.get("settlementAmount", 0), refund),
         })
     delivery = record.get("deliveryFee")
     if delivery and int(delivery.get("amount", 0)):
@@ -84,10 +93,11 @@ def sale_rows(record: dict, source: str, updated_at: str) -> list[dict]:
             "vendor_item_id": "DELIVERY",
             "product_name": "배송비",
             "quantity": 0,
-            "sale_amount": int(delivery.get("amount", 0)),
+            "sale_amount": _signed(delivery.get("amount", 0), refund),
             "seller_discount": 0,
-            "service_fee": int(delivery.get("fee", 0)) + int(delivery.get("feeVat", 0)),
-            "settlement_amount": int(delivery.get("settlementAmount", 0)),
+            "service_fee": _signed(int(delivery.get("fee", 0) or 0)
+                                   + int(delivery.get("feeVat", 0) or 0), refund),
+            "settlement_amount": _signed(delivery.get("settlementAmount", 0), refund),
         })
     return rows
 
