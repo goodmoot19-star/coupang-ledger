@@ -1,14 +1,24 @@
-export type DailyReportSource = "wing_products" | "wing_summary" | "ads_growth" | "ads_archive" | "ads_archive_month";
-export type ReportSaleItem = { vendorItemId: string; name: string; productName?: string; amount: number; quantity: number };
+export type OrderChannel = "seller" | "growth";
+export type ProductReportSource = "wing_products" | "wing_seller" | "wing_growth";
+export type DailyReportSource = ProductReportSource | "wing_summary" | "ads_growth" | "ads_archive" | "ads_archive_month";
+export type ReportSaleItem = { vendorItemId: string; name: string; productName?: string; channel?: OrderChannel; amount: number; quantity: number };
+export type DailyOrderPreviews = Record<string, Partial<Record<OrderChannel, ReportSaleItem[]>>>;
 export type RawDailyReport = {
   report_date: string;
   source: DailyReportSource;
   amount: number;
   quantity: number | null;
   sales_items?: ReportSaleItem[] | null;
+  saved_at?: string;
 };
 
 type Cell = string | number | boolean | Date | null | undefined;
+
+function isProductReport(source: DailyReportSource): source is ProductReportSource {
+  return source === "wing_products" || source === "wing_seller" || source === "wing_growth";
+}
+
+const scopedChannel = { wing_products: undefined, wing_seller: "seller", wing_growth: "growth" } as const;
 
 export function reportDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -27,14 +37,16 @@ export function validReport(row: RawDailyReport, today: string) {
     return row.amount >= 0 && row.quantity === null && row.sales_items == null;
   }
   if (row.source === "wing_summary") return validQuantity(row.quantity) && row.sales_items == null;
-  if (row.source !== "wing_products" || !validQuantity(row.quantity) || !Array.isArray(row.sales_items)
+  if (!isProductReport(row.source) || !validQuantity(row.quantity) || !Array.isArray(row.sales_items)
     || row.sales_items.length > 1000) return false;
   const items = row.sales_items;
+  const scope = scopedChannel[row.source];
   return items.every((item) => item && typeof item.vendorItemId === "string" && /^\d{1,30}$/.test(item.vendorItemId)
     && typeof item.name === "string" && item.name.length <= 500
     && (item.productName === undefined || (typeof item.productName === "string" && item.productName.length <= 500))
+    && (scope ? item.channel === scope : item.channel === undefined || item.channel === "seller" || item.channel === "growth")
     && Number.isSafeInteger(item.amount) && validQuantity(item.quantity))
-    && new Set(items.map((item) => item.vendorItemId)).size === items.length
+    && new Set(items.map((item) => `${item.channel ?? ""}|${item.vendorItemId}`)).size === items.length
     && items.reduce((sum, item) => sum + item.amount, 0) === row.amount
     && items.reduce((sum, item) => sum + item.quantity, 0) === row.quantity;
 }
@@ -61,13 +73,15 @@ function fullDate(value: Cell) {
   return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
 }
 
-function parseWingProducts(rows: Cell[][], headings: string[], businessDate: string): RawDailyReport[] {
+function parseWingProducts(rows: Cell[][], headings: string[], businessDate: string, source: ProductReportSource): RawDailyReport[] {
   const idCol = headings.indexOf("옵션id");
   const amountCol = headings.indexOf("매출원");
   const quantityCol = headings.indexOf("판매량");
   const dateCol = headings.findIndex((c) => ["날짜", "일자", "date"].includes(c));
   const nameCol = headings.indexOf("상품명");
   const optionCol = headings.indexOf("옵션명");
+  const channelCol = headings.indexOf("판매방식");
+  const scope = scopedChannel[source];
   if (idCol < 0 || amountCol < 0 || quantityCol < 0) {
     throw new Error("Wing 판매분석에서 내려받은 상품별 판매 파일인지 확인해 주세요. 옵션 ID, 매출(원), 판매량 열이 필요합니다.");
   }
@@ -86,17 +100,25 @@ function parseWingProducts(rows: Cell[][], headings: string[], businessDate: str
       throw new Error(`${index + 2}번째 줄의 날짜, 옵션 ID, 매출(원), 판매량을 확인해 주세요.`);
     }
     const items = days.get(date) ?? new Map();
-    if (items.has(id)) throw new Error(`${date} 옵션 ${id}가 여러 번 나와요. 중복된 파일 행을 확인해 주세요.`);
+    const rawChannel = header(row[channelCol]);
+    const channel: OrderChannel | undefined = rawChannel === "판매자배송" ? "seller" : rawChannel === "로켓그로스" ? "growth" : undefined;
+    if (scope && channelCol >= 0 && channel !== scope) {
+      throw new Error(`${index + 2}번째 줄의 판매방식이 올리려는 자료 종류와 달라요.`);
+    }
+    const itemChannel = scope ?? channel;
+    const key = `${itemChannel ?? ""}|${id}`;
+    if (items.has(key)) throw new Error(`${date} 옵션 ${id}가 여러 번 나와요. 중복된 파일 행을 확인해 주세요.`);
     const productName = clean(row[nameCol]).slice(0, 500);
     const optionName = clean(row[optionCol]).slice(0, 500);
-    items.set(id, { vendorItemId: id, name: optionName || productName,
-      ...(optionName && productName && optionName !== productName && { productName }), amount, quantity });
+    items.set(key, { vendorItemId: id, name: optionName || productName,
+      ...(optionName && productName && optionName !== productName && { productName }),
+      ...(itemChannel && { channel: itemChannel }), amount, quantity });
     days.set(date, items);
   }
   if (!days.size || days.size > 3660) throw new Error("상품별 판매 자료의 날짜를 확인해 주세요.");
   return [...days.entries()].map(([report_date, items]) => {
     const sales_items = [...items.values()];
-    return { report_date, source: "wing_products", amount: sales_items.reduce((sum, item) => sum + item.amount, 0),
+    return { report_date, source, amount: sales_items.reduce((sum, item) => sum + item.amount, 0),
       quantity: sales_items.reduce((sum, item) => sum + item.quantity, 0), sales_items };
   });
 }
@@ -126,7 +148,7 @@ function parseWorkbookMonthlyAdvertising(rows: Cell[][]): RawDailyReport[] {
 export function parseDailyReport(rows: Cell[][], source: DailyReportSource, rangeStart: string): RawDailyReport[] {
   if (source === "ads_archive_month") return parseWorkbookMonthlyAdvertising(rows);
   const headings = (rows[0] ?? []).map(header);
-  if (source === "wing_products") return parseWingProducts(rows, headings, rangeStart);
+  if (isProductReport(source)) return parseWingProducts(rows, headings, rangeStart, source);
   const dateCol = headings.findIndex((c) => ["날짜", "일자", "date", "category", "카테고리"].includes(c));
   const amountCol = headings.findIndex((c) => ["집행광고비원", "집행광고비"].includes(c));
   if (dateCol < 0 || amountCol < 0 || headings.includes("캠페인id")) {

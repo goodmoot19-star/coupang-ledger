@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Iterator
 
+from .coupang_client import PermanentError
+
 # 발주서 조회는 상태를 하나씩 지정해야 한다.
 ORDER_STATUSES = ("ACCEPT", "INSTRUCT", "DEPARTURE", "DELIVERING", "FINAL_DELIVERY", "NONE_TRACKING")
 MAX_PAGES = 500   # 무한 반복 방지
@@ -55,6 +57,28 @@ def iter_return_requests(client, day_from: date, day_to: date,
             token = response.get("nextToken")
             if not token:
                 break
+
+
+def iter_rocket_growth_orders(client, day_from: date, day_to: date) -> Iterator[dict]:
+    for start, end in date_chunks(day_from, day_to, 30):
+        token = None
+        seen_tokens: set[str] = set()
+        for _ in range(MAX_PAGES):
+            response = client.list_rocket_growth_orders(start, end, token)
+            if not isinstance(response, dict) or str(response.get("code")) not in ("200", "SUCCESS"):
+                raise PermanentError("로켓그로스 주문 조회에 실패했습니다.")
+            orders = response.get("data")
+            if not isinstance(orders, list):
+                raise PermanentError("로켓그로스 주문 목록을 확인할 수 없습니다.")
+            yield from orders
+            token = response.get("nextToken")
+            if not token:
+                break
+            if not isinstance(token, str) or token in seen_tokens:
+                raise PermanentError("로켓그로스 주문 목록의 다음 쪽을 확인할 수 없습니다.")
+            seen_tokens.add(token)
+        else:
+            raise PermanentError("로켓그로스 주문 목록의 다음 쪽을 끝까지 확인하지 못했습니다.")
 
 
 def iter_revenue_history(client, day_from: date, day_to: date) -> Iterator[dict]:

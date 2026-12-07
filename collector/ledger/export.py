@@ -10,12 +10,19 @@ import json
 from datetime import date, timedelta
 from pathlib import Path
 
-from .report import COMPLETED_CLAIMS, build_summary
+from .report import COMPLETED_CLAIMS, build_summary, daily_order_previews
 from .runner import KEY_LIFETIME_DAYS, key_expiry_warning
 from .store import Store
 from .timeutil import now_kst
 
 MONTHS_TO_EXPORT = 4
+
+
+def _run_summary(row) -> dict:
+    counts = json.loads(row["counts_json"]) if row["counts_json"] else {}
+    growth = "failed" if counts.get("rocket_growth_failed") else "success" if "rocket_growth_orders" in counts else None
+    return {"startedAt": row["started_at"], "finishedAt": row["finished_at"], "status": row["status"],
+            "mode": row["mode"], "error": row["error"], "rocketGrowth": growth}
 
 
 def _months_back(today: date, count: int) -> list[str]:
@@ -106,11 +113,7 @@ def build_snapshot(store: Store, today: date, mode: str, key_issued_at: date | N
             "SUM(final_amount) AS amt FROM payouts GROUP BY settlement_date, status "
             "ORDER BY settlement_date DESC LIMIT 12")
     ]
-    runs = [
-        {"startedAt": r["started_at"], "finishedAt": r["finished_at"], "status": r["status"],
-         "mode": r["mode"], "error": r["error"]}
-        for r in store.recent_runs(10)
-    ]
+    runs = [_run_summary(row) for row in store.recent_runs(10)]
     success = store.last_success()
     warnings = []
     key_warning = key_expiry_warning(key_issued_at, today)
@@ -129,6 +132,7 @@ def build_snapshot(store: Store, today: date, mode: str, key_issued_at: date | N
         "months": months,
         "summaries": summaries,
         "daily": daily,
+        "orderPreviews": daily_order_previews(store, f"{months[-1]}-01", mode),
         "products": products,
         "payouts": payouts,
         "runs": runs,

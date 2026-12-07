@@ -113,6 +113,25 @@ class SupabaseSyncTest(unittest.TestCase):
         total = store.conn.execute("SELECT SUM(amount) FROM expenses").fetchone()[0]
         self.assertEqual(total, 50000)
 
+    def test_order_rows_from_an_interrupted_upload_are_retried(self):
+        store, rest = fresh_store(), FakeRest()
+        self.addCleanup(store.close)
+        before = "2026-11-20T10:00:00.000001+09:00"
+        missed = "2026-11-21T10:00:00.000001+09:00"
+        current = "2026-11-23T10:00:00.000001+09:00"
+        store.set_state("supabase_pushed", before, before)
+        base = {"shipment_box_id": "rg:1", "vendor_item_id": "88", "order_id": "1", "product_name": "컵",
+                "ordered_at": "2026-11-01T10:00:00+09:00", "status": "", "quantity": 2,
+                "order_amount": 4000, "source": "rocket_growth_api"}
+        with store.conn:
+            store.upsert("orders", [{**base, "order_item_key": name, "updated_at": at} for name, at in (
+                ("sent", before), ("missed", missed), ("current", current),
+            )])
+        sync = SupabaseSync(rest)
+        self.assertEqual(sync.push(store, current)["orders"], 2)
+        self.assertEqual(sync.push(store, current)["orders"], 2)
+        self.assertEqual(set(rest.tables["orders"]), {("missed",), ("current",)})
+
     def test_failed_run_still_reports_status(self):
         from ledger.coupang_client import AuthError
 

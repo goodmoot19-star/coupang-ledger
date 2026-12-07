@@ -45,7 +45,9 @@ export default function DailyReportForm() {
         <label>
           자료 종류
           <select name="source" required>
-            <option value="wing_products">Wing 판매분석 상품별 판매 엑셀</option>
+            <option value="wing_products">Wing 상품별 판매 엑셀 (전체 판매방식)</option>
+            <option value="wing_seller">Wing 상품별 판매 엑셀 (판매자배송만)</option>
+            <option value="wing_growth">Wing 상품별 판매 엑셀 (로켓그로스만)</option>
             <option value="ads_growth">광고센터 매출성장 집행 광고비 CSV</option>
           </select>
         </label>
@@ -57,7 +59,7 @@ export default function DailyReportForm() {
           조회일 (파일에 날짜나 연도가 없는 경우)
           <input name="rangeStart" type="date" />
         </label>
-        <p className="panel-note">Wing에서 하루와 전체 판매방식을 선택해 상품별 판매를 내려받으세요. 광고비는 광고센터 매출성장 화면의 일별 CSV를 올리세요. 같은 날짜의 같은 자료를 다시 올리면 해당 자료를 교체합니다.</p>
+        <p className="panel-note">Wing에서 하루를 조회하고 같은 판매방식의 자료 종류를 선택하세요. 광고비는 광고센터 매출성장 화면의 일별 CSV를 올리세요.</p>
         <button className="btn" type="submit" disabled={pending}>{pending ? "확인 중…" : "자료 저장"}</button>
         {message && <p role="status">{message}</p>}
       </form>

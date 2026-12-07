@@ -6,9 +6,13 @@
  * 이 파일은 다른 파일을 가져오지 않는다(테스트에서 Node로 바로 실행하기 위해).
  */
 
+import type { DailyOrderPreviews, OrderChannel, ReportSaleItem } from "./daily-reports";
+
 export type RawOrder = {
   order_id: string;
   vendor_item_id: string;
+  product_name?: string;
+  source?: string;
   ordered_at: string;
   quantity: number;
   order_amount: number;
@@ -44,6 +48,7 @@ export type RawRun = {
   status: string;
   mode: string;
   error: string | null;
+  counts_json?: { rocket_growth_orders?: number; rocket_growth_failed?: number } | null;
 };
 export type RawLedger = {
   orders: RawOrder[];
@@ -102,6 +107,28 @@ function costIndex(costs: RawCost[]) {
 
 function pyRound1(x: number): number {
   return Math.round(x * 10) / 10;
+}
+
+export function dailyOrderPreviews(orders: RawOrder[], mode: LedgerMeta["mode"] = "live"): DailyOrderPreviews {
+  const days = new Map<string, Partial<Record<OrderChannel, Map<string, ReportSaleItem>>>>();
+  for (const order of orders) {
+    if ((order.source === "mock") !== (mode === "mock")) continue;
+    const channel = order.source === "rocket_growth_api" ? "growth" : order.source === "api" || order.source === "mock" ? "seller" : null;
+    if (!channel) continue;
+    const date = kstDate(order.ordered_at);
+    const byChannel = days.get(date) ?? {};
+    const items = byChannel[channel] ?? new Map<string, ReportSaleItem>();
+    const item = items.get(order.vendor_item_id) ?? { vendorItemId: order.vendor_item_id, name: "", channel, amount: 0, quantity: 0 };
+    item.quantity += Number(order.quantity);
+    item.amount += Number(order.order_amount);
+    if (order.product_name && order.product_name > item.name) item.name = order.product_name;
+    items.set(order.vendor_item_id, item);
+    byChannel[channel] = items;
+    days.set(date, byChannel);
+  }
+  return Object.fromEntries([...days].map(([date, channels]) => [date, Object.fromEntries(
+    Object.entries(channels).map(([channel, items]) => [channel, [...items.values()]]),
+  )]));
 }
 
 export function buildSnapshot(raw: RawLedger, meta: LedgerMeta) {
@@ -257,7 +284,9 @@ export function buildSnapshot(raw: RawLedger, meta: LedgerMeta) {
   const runs = [...raw.sync_runs]
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
     .slice(0, 10)
-    .map((r) => ({ startedAt: r.started_at, finishedAt: r.finished_at, status: r.status, mode: r.mode, error: r.error }));
+    .map((r) => ({ startedAt: r.started_at, finishedAt: r.finished_at, status: r.status, mode: r.mode, error: r.error,
+      rocketGrowth: r.counts_json?.rocket_growth_failed ? "failed" as const
+        : typeof r.counts_json?.rocket_growth_orders === "number" ? "success" as const : undefined }));
   const lastSuccess = raw.sync_runs
     .filter((r) => r.status === "success" && r.finished_at)
     .sort((a, b) => Date.parse(b.finished_at!) - Date.parse(a.finished_at!))[0];
@@ -283,6 +312,7 @@ export function buildSnapshot(raw: RawLedger, meta: LedgerMeta) {
     months,
     summaries,
     daily,
+    orderPreviews: dailyOrderPreviews(raw.orders, meta.mode),
     products,
     payouts,
     runs,

@@ -5,7 +5,10 @@
 
 from __future__ import annotations
 
-from .timeutil import to_kst_iso
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+
+from .timeutil import KST, to_kst_iso
 
 
 def order_rows(sheet: dict, source: str, updated_at: str) -> list[dict]:
@@ -49,6 +52,42 @@ def claim_rows(receipt: dict, source: str, updated_at: str) -> list[dict]:
             "updated_at": updated_at,
         })
     return rows
+
+
+def rocket_growth_order_rows(record: dict, updated_at: str) -> list[dict]:
+    order_id = str(record["orderId"])
+    shipment_id = f"rg:{order_id}"
+    paid_at = int(record["paidAt"])
+    if not order_id.isascii() or not order_id.isdigit() or not 1_000_000_000_000 <= paid_at < 10_000_000_000_000:
+        raise ValueError("주문번호 또는 결제일시 형식이 올바르지 않아요.")
+    ordered_at = to_kst_iso(datetime.fromtimestamp(paid_at / 1000, tz=KST))
+    rows: dict[str, dict] = {}
+    items = record["orderItems"]
+    if not isinstance(items, list) or not items:
+        raise ValueError("주문 상품 목록이 비어 있어요.")
+    for item in items:
+        option_id = str(item["vendorItemId"])
+        quantity = item["salesQuantity"]
+        try:
+            price = Decimal(str(item["unitSalesPrice"]))
+        except InvalidOperation as exc:
+            raise ValueError("상품 단가를 확인할 수 없어요.") from exc
+        if (not option_id.isascii() or not option_id.isdigit() or type(quantity) is not int or quantity <= 0
+                or item["currency"] != "KRW" or not price.is_finite() or price < 0
+                or price > 9_007_199_254_740_991 or price != price.to_integral_value()):
+            raise ValueError("옵션, 수량, 단가 또는 통화를 확인할 수 없어요.")
+        if option_id not in rows:
+            rows[option_id] = {
+                "order_item_key": f"{shipment_id}:{option_id}", "order_id": order_id,
+                "shipment_box_id": shipment_id, "vendor_item_id": option_id,
+                "product_name": str(item.get("productName") or ""), "ordered_at": ordered_at,
+                "status": "", "quantity": 0, "order_amount": 0, "source": "rocket_growth_api",
+                "updated_at": updated_at,
+            }
+        row = rows[option_id]
+        row["quantity"] += quantity
+        row["order_amount"] += int(price) * quantity
+    return list(rows.values())
 
 
 def _signed(value, refund: bool) -> int:

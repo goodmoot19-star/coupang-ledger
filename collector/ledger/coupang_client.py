@@ -25,6 +25,7 @@ BASE_URL = "https://api-gateway.coupang.com"
 
 PATHS = {
     "ordersheets": "/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/ordersheets",          # 공개 자료로 확인
+    "rocket_growth_orders": "/v2/providers/rg_open_api/apis/api/v1/vendors/{vendor_id}/rg/orders",
     "return_requests": "/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/returnRequests",  # 미검증
     "revenue_history": "/v2/providers/openapi/apis/api/v1/revenue-history",
     "settlement_histories": "/v2/providers/marketplace_openapi/apis/api/v1/settlement-histories",
@@ -215,6 +216,14 @@ class CoupangClient:
             "cancelType": cancel_type,
             "createdAtFrom": f"{day_from.isoformat()}T00:00",
             "createdAtTo": f"{day_to.isoformat()}T23:59",
+            "nextToken": next_token,
+        })
+
+    def list_rocket_growth_orders(self, day_from: date, day_to: date,
+                                  next_token: str | None = None) -> dict:
+        return self._get(PATHS["rocket_growth_orders"].format(vendor_id=self.vendor_id), {
+            "paidDateFrom": day_from.strftime("%Y%m%d"),
+            "paidDateTo": day_to.strftime("%Y%m%d"),
             "nextToken": next_token,
         })
 

@@ -10,9 +10,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from .store import Store
+from .timeutil import to_kst_iso
 
 COMPLETED_CLAIMS = {"CANCEL_COMPLETED", "RETURNS_COMPLETED", "CANCEL", "RETURNS_COMPLETE"}
 
@@ -39,6 +40,28 @@ class Summary:
     @property
     def profit_after_expenses(self) -> int:
         return self.profit - self.expenses
+
+
+def daily_order_previews(store: Store, first_day: str, mode: str = "live") -> dict:
+    days: dict = {}
+    lower_bound = (date.fromisoformat(first_day) - timedelta(days=1)).isoformat()
+    for row in store.conn.execute(
+        "SELECT ordered_at, source, vendor_item_id, product_name, quantity, order_amount FROM orders "
+        "WHERE ordered_at >= ? AND source IN ('api', 'mock', 'rocket_growth_api')", (lower_bound,),
+    ):
+        if (row["source"] == "mock") != (mode == "mock"):
+            continue
+        day = to_kst_iso(row["ordered_at"])[:10]
+        if day < first_day:
+            continue
+        channel = "growth" if row["source"] == "rocket_growth_api" else "seller"
+        option_id = row["vendor_item_id"]
+        items = days.setdefault(day, {}).setdefault(channel, {})
+        item = items.setdefault(option_id, {"vendorItemId": option_id, "name": "", "channel": channel, "amount": 0, "quantity": 0})
+        item["name"] = max(item["name"], row["product_name"] or "")
+        item["quantity"] += row["quantity"]
+        item["amount"] += row["order_amount"]
+    return {day: {channel: list(items.values()) for channel, items in channels.items()} for day, channels in days.items()}
 
 
 def build_summary(store: Store, month: str, today: date) -> Summary:

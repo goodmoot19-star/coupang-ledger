@@ -78,7 +78,7 @@ def sync_with_supabase(config: Config, store: Store, result: RunResult, mode: st
             sync.push_local_costs(store)   # 명령어로 넣어 둔 원가를 먼저 올려 잃지 않게 한다
         if result.status == "success":
             counts = sync.push(store, result.started_at)
-            store.set_state("supabase_pushed", now_kst().isoformat(), now_kst().isoformat())
+            store.set_state("supabase_pushed", result.started_at, now_kst().isoformat())
             print(f"Supabase 올리기: {counts}")
         else:
             sync.push_runs(store)

@@ -7,9 +7,10 @@ create table public.daily_reports (
     amount numeric(17,1) not null,
     quantity integer,
     sales_items jsonb,
+    saved_at timestamptz not null default 'epoch',
     primary key (owner_id, report_date, source),
     constraint daily_reports_source_check check (
-        (source = 'wing_products' and quantity is not null and sales_items is not null
+        (source in ('wing_products', 'wing_seller', 'wing_growth') and quantity is not null and sales_items is not null
             and jsonb_typeof(sales_items) = 'array' and amount = trunc(amount))
         or (source = 'wing_summary' and quantity is not null and sales_items is null and amount = trunc(amount))
         or (source in ('ads_growth', 'ads_archive') and quantity is null and sales_items is null

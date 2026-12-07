@@ -89,15 +89,15 @@ class SupabaseSync:
     # ---------- 올리기 ----------
 
     def push(self, store: Store, run_started_at: str | None) -> dict:
-        """이번 실행에서 쓴 줄만 올린다. 처음이면 전부 올린다."""
-        first_time = store.get_state("supabase_pushed") is None
+        """성공한 마지막 업로드 이후에 갱신된 줄을 다시 보낸다."""
+        last_push = store.get_state("supabase_pushed")
         counts = {}
         for table, key in SYNC_TABLES.items():
-            if first_time or run_started_at is None:
+            if last_push is None or run_started_at is None:
                 rows = store.conn.execute(f"SELECT * FROM {table}").fetchall()
             else:
-                rows = store.conn.execute(f"SELECT * FROM {table} WHERE updated_at = ?",
-                                          (run_started_at,)).fetchall()
+                rows = store.conn.execute(f"SELECT * FROM {table} WHERE updated_at = ? OR (updated_at > ? AND updated_at < ?)",
+                                          (run_started_at, last_push, run_started_at)).fetchall()
             counts[table] = self.upsert(table, [dict(r) for r in rows], key)
 
         products = [dict(r) for r in store.conn.execute("SELECT * FROM products")]

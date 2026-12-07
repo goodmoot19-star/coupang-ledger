@@ -74,7 +74,7 @@ class ResponseShapeError(CoupangError):
 
 
 def _collect_section(table: str, label: str, load, to_rows, source: str, written_at: str,
-                     diag_dir: Path) -> list[dict]:
+                     diag_dir: Path, *, include_sample: bool = True) -> list[dict]:
     """한 부분을 가져와 장부 줄로 바꾼다. 응답 모양이 다르면 구매자 정보를 지운 견본을 남긴다."""
     try:
         raw = list(load())
@@ -84,8 +84,8 @@ def _collect_section(table: str, label: str, load, to_rows, source: str, written
     try:
         result = [row for record in raw for row in to_rows(record, source, written_at)]
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
-        _write_diagnostic(diag_dir, table, {"ok": False, "error": f"{type(exc).__name__}: {exc}",
-                                            "sample": redact(raw[:3])})
+        sample = {"sample": redact(raw[:3])} if include_sample else {}
+        _write_diagnostic(diag_dir, table, {"ok": False, "error": f"{type(exc).__name__}: {exc}", **sample})
         raise ResponseShapeError(f"쿠팡 {label} 응답 형식이 예상과 달라요 ({type(exc).__name__}: {exc})") from exc
     (diag_dir / f"{table}.json").unlink(missing_ok=True)   # 고쳐졌으면 예전 진단은 지운다
     return result
@@ -192,6 +192,23 @@ def run_sync(config: Config, client, store: Store, notifier: Notifier, *,
                 print(f"{label} 건너뜀: {exc}")
 
         counts: dict[str, int] = {}
+        if mode == "live" and hasattr(client, "list_rocket_growth_orders"):
+            label = "로켓그로스 주문"
+            try:
+                growth_rows = _collect_section(
+                    "rocket_growth_orders", label,
+                    lambda: fetch.iter_rocket_growth_orders(client, section_from("rocket_growth_orders"), window_to),
+                    lambda record, _source, at: normalize.rocket_growth_order_rows(record, at),
+                    source, written_at, diag_dir, include_sample=False,
+                )
+                growth_rows = list({row["order_item_key"]: row for row in growth_rows}.values())
+                rows["orders"].extend(growth_rows)
+                counts["rocket_growth_orders"] = len(growth_rows)
+                succeeded.append("rocket_growth_orders")
+            except (CoupangError, ValueError) as exc:
+                counts["rocket_growth_failed"] = 1
+                problems.append(label)
+                print(f"{label} 건너뜀: {exc}")
         for name, section_rows in rows.items():
             target = table_of.get(name, name)
             counts[target] = counts.get(target, 0) + store.upsert(target, section_rows)
@@ -211,7 +228,7 @@ def run_sync(config: Config, client, store: Store, notifier: Notifier, *,
         return result
 
     if problems:
-        warning = f"{', '.join(problems)} 정보는 가져오지 못했어요. 주문은 정상이에요."
+        warning = f"{', '.join(problems)} 정보는 가져오지 못했어요. 판매자배송 주문은 가져왔어요."
         result.warnings.append(warning)
         notifier.send("일부 정보를 가져오지 못했습니다", warning)
     store.finish_run(run_id, now_kst().isoformat(), "success", counts=counts)

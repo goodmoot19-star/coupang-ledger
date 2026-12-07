@@ -13,7 +13,14 @@ export async function importDailyReport(rows: RawDailyReport[]) {
     || !rows.every((row) => validReport(row, today))) {
     return { message: "날짜와 금액을 확인해 주세요. 오늘까지의 일별 자료를 올릴 수 있습니다." };
   }
-  const { error } = await db.from("daily_reports").upsert(rows, { onConflict: "owner_id,report_date,source", defaultToNull: false });
+  const savedAt = new Date().toISOString();
+  const reports = rows.map(({ report_date, source, amount, quantity, sales_items }) => ({
+    report_date, source, amount, quantity, saved_at: savedAt,
+    sales_items: sales_items?.map(({ vendorItemId, name, amount, quantity, productName, channel }) => ({
+      vendorItemId, name, amount, quantity, productName, channel,
+    })) ?? null,
+  }));
+  const { error } = await db.from("daily_reports").upsert(reports, { onConflict: "owner_id,report_date,source", defaultToNull: false });
   if (error) return { message: missingRelation(error)
     ? "운영 장부에 일별 자료 저장 표가 아직 설치되지 않았습니다."
     : "자료를 저장하지 못했습니다. 다시 시도해 주세요." };

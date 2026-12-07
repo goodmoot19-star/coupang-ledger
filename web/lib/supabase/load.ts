@@ -20,7 +20,8 @@ export async function loadSnapshotFromSupabase(): Promise<Snapshot> {
 
   const [orders, claims, sales, payouts, costs, expenses, runs, state, saleCosts] = await Promise.all([
     fetchAll((a, b) =>
-      supabase.from("orders").select("order_id,vendor_item_id,ordered_at,quantity,order_amount").gte("ordered_at", startTs).range(a, b),
+      supabase.from("orders").select("order_id,vendor_item_id,product_name,source,ordered_at,quantity,order_amount")
+        .gte("ordered_at", startTs).order("order_item_key").range(a, b),
     ),
     fetchAll((a, b) =>
       supabase.from("claims").select("receipt_id,order_id,vendor_item_id,claim_status,quantity").gte("created_at", startTs).range(a, b),
@@ -34,7 +35,7 @@ export async function loadSnapshotFromSupabase(): Promise<Snapshot> {
     ),
     fetchAll((a, b) => supabase.from("product_costs").select("vendor_item_id,unit_cost,effective_from").range(a, b)),
     fetchAll((a, b) => supabase.from("expenses").select("expense_date,amount").gte("expense_date", start).range(a, b)),
-    supabase.from("sync_runs").select("started_at,finished_at,status,mode,error").order("started_at", { ascending: false }).limit(30),
+    supabase.from("sync_runs").select("started_at,finished_at,status,mode,error,counts_json").order("started_at", { ascending: false }).limit(30),
     supabase.from("app_state").select("key,value"),
     fetchAll<RawSaleCost>((a, b) =>
       supabase.from("inventory_sale_costs").select("sale_key,quantity,cost_amount").gte("recognition_date", start).order("sale_key").range(a, b),

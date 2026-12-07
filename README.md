@@ -187,7 +187,10 @@ exe 로 실행하면 설정과 데이터는 `%LOCALAPPDATA%\CoupangLedger` 에 �
 
 ## 일별 판매·광고 장부
 
-Supabase SQL Editor에서 [daily_reports.sql](supabase/daily_reports.sql)을 한 번 실행합니다. 장부의 **일별** 탭에서 Wing 하루치 상품별 판매 파일과 광고센터 매출성장 화면의 집행 광고비 CSV를 올리면 날짜별 차감액과 상품을 볼 수 있습니다. 로그인한 계정이 올린 자료는 그 계정에서만 조회하고 수정할 수 있습니다.
+- **일별** 탭에서 판매자배송·로켓그로스 주문을 `주문 기준 잠정`으로 확인합니다. 수집기가 켜져 있을 때 자동으로 갱신되며, 로켓그로스 주문은 출고 뒤에 확인됩니다.
+- Wing 하루치 상품별 판매 엑셀을 올리면 해당 날짜의 주문금액과 수량을 Wing 자료로 교체합니다. 전체 또는 판매방식별 파일을 선택할 수 있습니다. 판매방식이 기록되지 않은 예전 전체 파일은 전체 파일을 다시 올려 갱신합니다.
+- 광고센터 매출성장의 일별 집행 광고비 CSV를 올리면 광고비 차감액을 볼 수 있습니다.
+- 기존 운영 장부를 업데이트할 때는 Supabase SQL Editor에서 [daily_reports_order_sources.sql](supabase/daily_reports_order_sources.sql)을 먼저 실행합니다. 새 설치는 [daily_reports.sql](supabase/daily_reports.sql)을 실행합니다. PC 수집기도 로켓그로스 조회가 포함된 버전으로 업데이트해야 합니다.
 
 ## 남해운송 등록 주문 조회
 
