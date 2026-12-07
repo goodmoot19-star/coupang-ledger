@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { delimitedReport, parseDailyReport, validReport, type RawDailyReport } from "../lib/daily-reports.ts";
+import { dailySales, salesMonthDays, salesPeriod } from "../lib/daily-sales.ts";
+
+test("Wing 상품별 파일에서 옵션별 매출(원)과 판매량을 해당 날짜에 넣는다", () => {
+  const csv = '\uFEFF옵션 ID,옵션명,판매량,매출(원),총 매출(원)\r\n77,충전형,2,"56,000",58000\r\n78,건전지형,1,22000,22000\r\n합계,,3,78000,80000\r\n';
+  const rows = delimitedReport(csv);
+  assert.throws(() => parseDailyReport(rows, "wing_products", ""), /기간을 하루로/);
+  const [report] = parseDailyReport(rows, "wing_products", "2026-01-02");
+  assert.equal(report.amount, 78000);
+  assert.equal(report.quantity, 3);
+  assert.deepEqual(report.sales_items?.map((item) => item.vendorItemId), ["77", "78"]);
+  assert.equal(validReport(report, "2026-01-02"), true);
+  assert.equal(validReport(report, "2026-01-01"), false);
+  assert.throws(() => parseDailyReport([["날짜", "판매량", "매출(원)"]], "wing_products", ""), /상품별 판매/);
+});
+
+test("광고비는 매출성장 화면의 집행 광고비를 그대로 사용한다", () => {
+  const rows = parseDailyReport([
+    ["날짜", "집행 광고비 (원)", "광고 전환 매출"],
+    ["2026.11.02", 61875, 117700],
+  ], "ads_growth", "");
+  assert.deepEqual(rows, [
+    { report_date: "2026-11-02", source: "ads_growth", amount: 61875, quantity: null },
+  ]);
+  assert.throws(() => parseDailyReport([
+    ["날짜", "캠페인 ID", "광고비"], [20261102, 1, 61885],
+  ], "ads_growth", ""), /매출성장 화면/);
+});
+
+test("광고센터 차트 CSV에 연도가 없으면 조회 시작일에서 이어 붙인다", () => {
+  const chart = [["Category", "집행 광고비 (원)"], ["12/31(목)", "2100"], ["1/1(금)", "900"]];
+  assert.throws(() => parseDailyReport(chart, "ads_growth", ""), /조회 시작일/);
+  assert.deepEqual(parseDailyReport(chart, "ads_growth", "2026-12-31").map((r) => r.report_date),
+    ["2026-12-31", "2027-01-01"]);
+  assert.throws(() => parseDailyReport([chart[0], ["2026-02-30", 900]], "ads_growth", ""), /날짜나 금액/);
+});
+
+test("엑셀에 입력된 월 광고비 합계는 소수 첫째 자리까지 저장한다", () => {
+  const [row] = parseDailyReport([
+    [null, "2026년"],
+    [null, "월", "매출", "마진", "광고비"],
+    [null, "3월", 2449030, 521625, 540762.2],
+    [null, "12월", null, null, null],
+    [null, "합계", 2449030, 521625, 540762.2],
+  ], "ads_archive_month", "");
+  assert.deepEqual(row, { report_date: "2026-03-01", source: "ads_archive_month", amount: 540762.2, quantity: null });
+  assert.equal(validReport(row, "2026-12-01"), true);
+  assert.equal(validReport({ ...row, report_date: "2026-03-02" }, "2026-12-01"), false);
+});
+
+test("판매·광고 장부는 자료가 있는 날짜끼리 차감하고 광고비 0원을 구분한다", () => {
+  const days = [
+    { date: "2026-11-01", wingSales: 100_000, advertisingSpend: 0 },
+    { date: "2026-11-02", wingSales: 50_000, advertisingSpend: null },
+    { date: "2026-11-03", wingSales: null, advertisingSpend: 20_000 },
+    { date: "2026-11-04", wingSales: 0, advertisingSpend: 1_000 },
+    { date: "2026-11-05", wingSales: 80_000, advertisingSpend: 10_000 },
+  ];
+  assert.equal(dailySales(days[0]).afterAdvertising, 100_000);
+  assert.equal(dailySales(days[1]).afterAdvertising, null);
+  assert.equal(dailySales(days[3]).afterAdvertising, -1_000);
+  assert.deepEqual(salesPeriod(days, "2026-11-04"), {
+    revenue: { amount: 150_000, partial: true },
+    advertising: { amount: 21_000, partial: true },
+    afterAdvertising: { amount: 99_000, partial: true },
+  });
+});
+
+test("같은 날짜의 판매 파일을 다시 저장하면 광고비를 보존하면서 옵션 내역을 교체한다", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const owner = "12345678-1234-1234-1234-123456789abc";
+  const another = "12345678-1234-1234-1234-123456789abd";
+  await db.exec("create role authenticated; create schema auth; grant usage on schema auth to authenticated;");
+  await db.exec("create function auth.uid() returns uuid language sql as $body$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $body$;");
+  const signIn = (actor: string) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [actor]);
+  await db.exec(readFileSync(new URL("../../supabase/daily_reports.sql", import.meta.url), "utf8"));
+  await db.exec("set role authenticated;");
+  await signIn(owner);
+
+  const date = "2026-11-02";
+  const columns = ["옵션 ID", "상품명", "옵션명", "매출(원)", "판매량"];
+  const [original] = parseDailyReport([columns, ["101", "컵", "파랑", 3000, 1], ["102", "컵", "빨강", 4500, 1]], "wing_products", date);
+  const [updated] = parseDailyReport([columns, ["101", "컵", "파랑", 6000, 2]], "wing_products", date);
+  const [ads] = parseDailyReport([["날짜", "집행 광고비 (원)"], [date, 800]], "ads_growth", "");
+  for (const row of [original, ads, original, updated, updated]) {
+    assert.ok(validReport(row, date));
+    await db.query(`insert into daily_reports (report_date, source, amount, quantity, sales_items)
+      values ($1, $2, $3, $4, $5)
+      on conflict (owner_id, report_date, source) do update set amount = excluded.amount,
+        quantity = excluded.quantity, sales_items = excluded.sales_items`,
+    [row.report_date, row.source, row.amount, row.quantity, row.sales_items ? JSON.stringify(row.sales_items) : null]);
+  }
+  const { rows } = await db.query<RawDailyReport>(`select report_date::text, source, amount, quantity, sales_items from daily_reports`);
+  assert.equal(rows.length, 2);
+  await signIn(another);
+  assert.equal((await db.query("select * from daily_reports")).rows.length, 0);
+  await assert.rejects(db.query("insert into daily_reports (owner_id, report_date, source, amount) values ($1, $2, 'ads_growth', 100)", [owner, date]), /row-level security/);
+  await db.query("insert into daily_reports (report_date, source, amount) values ($1, 'ads_growth', 100)", [date]);
+  assert.equal((await db.query("select * from daily_reports")).rows.length, 1);
+  await signIn(owner);
+  assert.equal((await db.query("select * from daily_reports")).rows.length, 2);
+  const day = salesMonthDays("2026-11", rows).find((candidate) => candidate.date === date)!;
+  assert.deepEqual(day.wingItems, [{ vendorItemId: "101", productName: "컵", name: "파랑", amount: 6000, quantity: 2 }]);
+  assert.deepEqual(dailySales(day), { revenue: 6000, advertising: 800, afterAdvertising: 5200 });
+});

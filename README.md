@@ -185,6 +185,10 @@ python build_exe.py      # → collector\dist\CoupangLedger.exe
 
 exe 로 실행하면 설정과 데이터는 `%LOCALAPPDATA%\CoupangLedger` 에 저장된다(설정 창 → 서버 연결 → 데이터 폴더 열기).
 
+## 일별 판매·광고 장부
+
+Supabase SQL Editor에서 [daily_reports.sql](supabase/daily_reports.sql)을 한 번 실행합니다. 장부의 **일별** 탭에서 Wing 하루치 상품별 판매 파일과 광고센터 매출성장 화면의 집행 광고비 CSV를 올리면 날짜별 차감액과 상품을 볼 수 있습니다. 로그인한 계정이 올린 자료는 그 계정에서만 조회하고 수정할 수 있습니다.
+
 ## 남해운송 등록 주문 조회
 
 1. 남해운송 마이페이지 → 남해운송 API연동에서 회원 API 키를 복사합니다.

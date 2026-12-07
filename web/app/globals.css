@@ -852,3 +852,89 @@ main:has(.stock-header) > div > :is(.panel, details) + :is(.panel, details) { ma
   color: var(--ink-soft);
   margin-bottom: 12px;
 }
+
+.calendar-scroll { overflow-x: auto; }
+.app:has(.daily-ledger-page) { max-width: 1060px; }
+.daily-ledger-page > * { min-width: 0; }
+.calendar-ledger-panel { gap: 12px; }
+.ledger-month-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--rule); }
+.ledger-month-summary > div { padding: 8px 12px; border-inline-end: 1px solid var(--rule); }
+.ledger-month-summary > div:last-child { border: 0; background: #fff4cb; }
+.ledger-month-summary dt { font-size: 13px; font-weight: 650; color: var(--ink-soft); }
+.ledger-month-summary dd { margin-top: 2px; font-size: clamp(16px, 2.4vw, 21px); font-weight: 750; }
+.ledger-month-summary small { margin-inline-start: .4em; color: var(--ink-soft); font-size: 11px; font-weight: 550; }
+.ledger-month-summary > div:nth-child(3) dd { color: var(--red); }
+.ledger-calendar-scroll { max-width: 100%; }
+.ledger-calendar { width: 100%; min-width: 765px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.ledger-calendar caption { padding: 0 0 4px; text-align: right; font-size: 11px; color: var(--ink-soft); }
+.ledger-calendar :is(th, td) { padding: 4px 7px; border-inline-end: 1px solid var(--rule); border-block-end: 1px solid var(--rule); white-space: nowrap; }
+.ledger-calendar thead th { text-align: center; background: #fff2c9; border-block-start: 1px solid var(--rule); }
+.ledger-calendar :is(th, td):first-child { border-inline-start: 1px solid var(--rule); }
+.ledger-calendar tbody th { text-align: left; color: var(--ink-soft); font-weight: 600; background: var(--card); }
+.ledger-calendar tbody td { text-align: right; }
+.ledger-calendar .calendar-dates > * { text-align: center; background: #fffae9; font-weight: 750; }
+.ledger-calendar tbody + tbody .calendar-dates > * { border-block-start: 1px solid var(--ink-faint); }
+.ledger-calendar .calendar-dates a { display: block; text-decoration: none; }
+.ledger-calendar .calendar-dates a:hover { text-decoration: underline; }
+.ledger-calendar :is(thead, .calendar-dates) :nth-child(7) { color: var(--blue); }
+.ledger-calendar :is(thead, .calendar-dates) :nth-child(8), .calendar-advertising-row td { color: var(--red); }
+.ledger-calendar .calendar-week-total { background: #f6f7fa; font-weight: 700; }
+.ledger-calendar .calendar-final-row > * { background: #e3eaf8; font-weight: 750; color: #234483; }
+.ledger-calendar .calendar-selected { box-shadow: inset 0 0 0 1px #768de5; }
+.ledger-calendar .loss { color: var(--red); }
+.calendar-partial { color: var(--ink-soft); font-size: 10px; font-weight: 500; margin-inline-start: .3em; }
+.calendar-no-data { color: var(--ink-faint); }
+@media (max-width: 900px) {
+  .calendar-ledger-panel { padding-inline: 12px; }
+  .ledger-calendar { min-width: 560px; table-layout: fixed; font-size: 11px; }
+  .ledger-calendar :is(th, td) { padding-inline: 4px; }
+  .ledger-calendar thead th:first-child { width: 52px; }
+  .ledger-calendar thead th:last-child { width: 84px; }
+  .ledger-calendar .calendar-partial { display: block; margin: 0; font-size: 9px; }
+  .ledger-calendar th:first-child { position: sticky; left: 0; z-index: 1; }
+  .ledger-calendar :is(thead th:last-child, .calendar-week-total) { position: sticky; right: 0; z-index: 1; }
+}
+@media (max-width: 640px) {
+  .ledger-month-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ledger-month-summary > div:nth-child(-n + 2) { border-block-end: 1px solid var(--rule); }
+  .ledger-month-summary > div:nth-child(2) { border-inline-end: 0; }
+  .ledger-month-summary > div:nth-child(4) { border-inline-end: 0; }
+  .ledger-month-summary > div:last-child { grid-column: 1 / -1; border-block-start: 1px solid var(--rule); }
+}
+
+.daily-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.daily-metrics dt { color: var(--ink-soft); font-size: 13px; }
+.daily-metrics dd { margin: 0; font-weight: 700; }
+
+.daily-items-table {
+  width: 100%;
+  min-width: 430px;
+  margin-top: 14px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.daily-items-table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--rule); text-align: right; }
+.daily-items-table th:first-child { text-align: left; }
+.daily-items-table :is(thead, tfoot) { background: var(--paper); }
+.daily-items-table tfoot { font-weight: 700; }
+.daily-items-table small { display: block; color: var(--ink-soft); font-weight: 400; }
+
+.sales-month-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sales-month-summary > div:nth-child(2) dd { color: var(--red); }
+.sales-month-summary > div:nth-child(3) dd:not(.loss) { color: var(--ink); }
+.sales-calendar thead th:first-child { width: 96px; }
+.wing-sales-items { min-width: 0; }
+.wing-sales-items td { white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .sales-month-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sales-month-summary > div:last-child { border-block-start: 0; }
+  .sales-calendar thead th:first-child { width: 79px; }
+}

@@ -8,6 +8,7 @@
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { DailySalesDay } from "./daily-sales";
 import { supabaseEnabled } from "./supabase/server";
 
 export type MonthSummary = {
@@ -63,6 +64,7 @@ export type Snapshot = {
   months: string[];
   summaries: Record<string, MonthSummary>;
   daily: Record<string, DailyRow[]>;
+  dailyMargins?: Record<string, DailySalesDay[]>;
   products: Record<string, ProductRow[]>;
   payouts: Payout[];
   runs: SyncRun[];

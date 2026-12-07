@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 const TABS = [
   { href: "/", label: "이번 달" },
+  { href: "/daily", label: "일별" },
   { href: "/products", label: "상품별" },
   { href: "/purchases", label: "매입·환율" },
   { href: "/inventory", label: "재고" },
@@ -24,7 +25,7 @@ export default function BottomNav() {
         return (
           <Link
             key={tab.href}
-            href={`${tab.href}${tab.href === "/" || tab.href === "/products" || tab.href === "/payouts" ? query : ""}`}
+            href={`${tab.href}${["/", "/daily", "/products", "/payouts"].includes(tab.href) ? query : ""}`}
             className={active ? "tab active" : "tab"}
             aria-current={active ? "page" : undefined}
           >
